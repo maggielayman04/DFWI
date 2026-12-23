@@ -1,0 +1,161 @@
+---
+title: "JP_Flow_Curve_Master_Comparison"
+author: "MEL"
+format: html
+editor: visual
+---
+
+set up environment
+
+```{r}
+library(tidyverse)
+# library(here)
+library(ggplot2)
+library(readxl)
+# library(ggfortify)
+# library(multcomp)
+
+#clear environment
+rm(list=ls())
+#read data
+master <- read_excel("C:/Users/laymam/Box/JeffersonProject/LakeGeorge/Data/Hydrology/FlowCurves2/JP_FlowCurveMaster.xlsx")
+
+#change data types
+master$Site<-as.factor(master$Site)
+master$`Flow Measurement Method`<-as.factor(master$`Flow Measurement Method`)
+```
+
+view data for QC
+
+```{r}
+ggplot(master, aes(x = `Flow (cfs)`)) + 
+  geom_histogram(binwidth = 25, boundary = 0, closed = "left")+
+  facet_wrap(~Site)
+```
+
+### Basic Plot of Everything
+
+```{r}
+ggplot(master, aes(x = `Stage (ft)`, y = `Flow (cfs)`)) +
+  geom_point() 
+  theme_minimal()+
+  labs(x="stage", y="flow")
+```
+
+## Outlet has consistently very high values (duh it's huge) but the others should probably be excluded
+
+```{r}
+master2 <- master %>%
+  filter(Site == "TS_Outlet" | `Flow (cfs)` < 200)
+  
+
+ggplot(master2, aes(x = `Stage (ft)`, y = `Flow (cfs)`)) +
+  geom_point() 
+  theme_minimal()+
+  labs(x="stage", y="flow")
+```
+
+### without Outlet
+
+```{r}
+
+inrange <- master2%>%
+  filter (Site !="TS_Outlet")
+
+ggplot(inrange, aes(x = `Stage (ft)`, y = `Flow (cfs)`)) +
+  geom_point() 
+  theme_minimal()+
+  labs(x="stage", y="flow")
+```
+
+### Plots of everything within comparable range
+
+I want a plot where each site is its own color
+
+```{r}
+ggplot(inrange, aes(x = `Stage (ft)`, y = `Flow (cfs)`, color = Site)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "loess", se = FALSE) +
+  labs(
+    title = "Stage vs. Flow by Site",
+    x = "Stage (ft)",
+    y = "Flow (cfs)",
+    color = "Site"
+  ) +
+  theme_bw()
+```
+
+Something is up with Indian!! let's isolate it
+
+```{r}
+
+justindian<-inrange %>%
+  filter(Site=="TS_Indian")
+
+ggplot(justindian, aes(x = `Stage (ft)`, y = `Flow (cfs)`, color = Site)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "loess", se = FALSE) +
+  labs(
+    title = "Stage vs. Flow by Site",
+    x = "Stage (ft)",
+    y = "Flow (cfs)",
+    color = "Site"
+  ) +
+  theme_bw()
+```
+
+there seems to be one value where the stage is high, but 0 flow. unlikely. ill remove it.
+
+```{r}
+inrange <- inrange %>%
+  mutate(
+    `Flow (cfs)` = ifelse(Site == "TS_Indian" & `Stage (ft)` > 1 & `Flow (cfs)` < 1, NA, `Flow (cfs)`)
+  )
+
+ggplot(inrange, aes(x = `Stage (ft)`, y = `Flow (cfs)`, color = Site)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Stage vs. Flow by Site",
+    x = "Stage (ft)",
+    y = "Flow (cfs)",
+    color = "Site"
+  ) +
+  theme_bw()
+```
+
+Now one for each site
+
+```{r}
+  ggplot(inrange, aes(x = `Stage (ft)`, y = `Flow (cfs)`, color = Site)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Stage vs. Flow by Site",
+    x = "Stage (ft)",
+    y = "Flow (cfs)",
+    color = "Site"
+  )+
+  theme_bw()+
+  facet_wrap(~Site)
+```
+
+## When StreamPro is Used
+
+make staff wading values black and streampro colored
+
+```{r}
+ggplot(inrange, aes(x = `Stage (ft)`, y = `Flow (cfs)`)) + 
+  geom_point(aes(color = ifelse(`Flow Measurement Method` == "Wading Staff", "Wading Staff", "Other"))) + 
+  scale_color_manual(values = c("Wading Staff" = "black", "Other" = "blue")) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  labs(
+    title = "Stage vs. Flow by Site", 
+    x = "Stage (ft)", 
+    y = "Flow (cfs)", 
+    color = "Measurement Method"
+  ) + 
+  theme_bw() + 
+  facet_wrap(~Site)
+
+```
